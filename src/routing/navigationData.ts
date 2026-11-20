@@ -5,11 +5,10 @@ import {
   CreditCard,
   FolderCog,
   Goal,
+  HandCoins,
   LayoutGrid,
   Palette,
-  PiggyBank,
   Settings,
-  Target,
   User,
 } from "lucide-react";
 
@@ -19,6 +18,7 @@ export const navigationData = [
   { name: "Accounts", path: "/accounts", icon: CreditCard },
   { name: "Calendar", path: "/calendar", icon: Calendar },
   { name: "Savings", path: "/savings", icon: Goal },
+  { name: "Loans", path: "/loans", icon: HandCoins },
   {
     name: "Settings",
     path: "/settings",

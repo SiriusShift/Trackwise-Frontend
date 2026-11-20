@@ -1,5 +1,6 @@
 import AccountPage from "@/features/accounts/pages/AccountPage";
 import Dashboard from "@/features/dashboard/pages/Dashboard";
+import LoansPage from "@/features/loans/pages/LoansPage";
 import SavingsPage from "@/features/savings/pages/SavingsPage";
 import SettingsLayout from "@/features/settings/SettingsLayout";
 import AccountSettings from "@/features/settings/pages/AccountSettings";
@@ -47,6 +48,10 @@ export const router = createBrowserRouter([
       {
         path: "savings",
         element: <SavingsPage />,
+      },
+      {
+        path: "loans",
+        element: <LoansPage />,
       },
       {
         path: "/settings",
