@@ -104,7 +104,7 @@ export interface LoanDetail {
   interestPeriod: "MONTHLY" | "ANNUAL";
   interestMethod: "ADD_ON" | "REDUCING_BALANCE";
   termMonths: number;
-  minimumPayment: number;
+  // minimumPayment: number;
   nextDueDate: Date;
 }
 
