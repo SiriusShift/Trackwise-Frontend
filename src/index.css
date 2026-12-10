@@ -597,6 +597,10 @@ body {
   }
 }
 
+.col-auto {
+  grid-column: auto;
+}
+
 .fc .fc-h-event {
   border: none !important;
   box-shadow: none;

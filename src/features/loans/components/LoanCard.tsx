@@ -6,15 +6,18 @@ import { formatCurrency } from "@/shared/utils/CustomFunctions";
 import moment from "moment";
 import { useSelector } from "react-redux";
 import { LoanData } from "../types/loans.types";
+import { LoanTab } from "../utils/loanTabs";
 
 const LoanCard = ({
   data,
   isSelected,
   onSelect,
+  tab,
 }: {
   data: LoanData;
   isSelected: boolean;
   onSelect: () => void;
+  tab: LoanTab;
 }) => {
   const currency = useSelector((state: IRootState) => state.settings.currency);
   const format = (amount: number) =>
@@ -25,6 +28,7 @@ const LoanCard = ({
   const progress =
     data.totalPayable > 0 ? Math.floor((paid / data.totalPayable) * 100) : 0;
 
+  console.log(data);
   return (
     <Card
       role="button"
@@ -41,7 +45,10 @@ const LoanCard = ({
     >
       <div className="flex flex-row items-center justify-between gap-2">
         <div className="flex flex-row gap-3 items-center min-w-0">
-          <IconBadge icon={data.icon} size="md" />
+          <IconBadge
+            icon={data.type === "Bank" ? "User" : "Landmark"}
+            size="md"
+          />
           <div className="flex flex-col min-w-0">
             <span className="text-sm font-bold truncate" title={data.name}>
               {data.name}
@@ -51,9 +58,15 @@ const LoanCard = ({
             </span>
           </div>
         </div>
-        <span className="shrink-0 text-sm font-semibold tabular-nums">
-          {progress}%
-        </span>
+        <div className=" flex flex-col text-end">
+          {" "}
+          <span className="shrink-0 text-sm font-semibold">
+            {format(data.outstanding)}
+          </span>{" "}
+          <span className="text-sm text-muted-foreground">
+            {tab === "owe" ? "left" : tab === "owed" ? "owed to you" : ""}
+          </span>
+        </div>
       </div>
       <StackedBar
         segments={[
@@ -70,7 +83,7 @@ const LoanCard = ({
         <span className="text-xs text-muted-foreground text-right">
           {data.dueDate
             ? `Due ${moment(data.dueDate).format("MMM D, YYYY")}`
-            : `${format(data.outstanding)} left`}
+            : "No due date"}
         </span>
       </div>
     </Card>

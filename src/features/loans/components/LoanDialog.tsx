@@ -1,6 +1,33 @@
+import { AccountSelect } from "@/features/transactions/components/forms/section/AccountSelect";
+import { cn } from "@/lib/utils";
+import { useGetAccountsQuery } from "@/shared/api/accountsApi";
 import CommonDialog from "@/shared/components/dialog/CommonDialog";
+import DatePicker from "@/shared/components/dialog/DatePicker";
 import { Button } from "@/shared/components/ui/button";
-import { commonDialogProps } from "@/shared/types";
+import { DialogFooter } from "@/shared/components/ui/dialog";
+import {
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/shared/components/ui/form";
+import { Input } from "@/shared/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
+import { Separator } from "@/shared/components/ui/separator";
+import { frequencyList } from "@/shared/constants/dateConstants";
+import { useDateFormat } from "@/shared/hooks/useDateFormat";
+import { commonDialogProps, Field } from "@/shared/types";
+import {
+  formatCurrency,
+  handleCatchErrorMessage,
+} from "@/shared/utils/CustomFunctions";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowDownLeft,
@@ -10,47 +37,69 @@ import {
   ChevronRight,
   Info,
   Landmark,
+  LucideIcon,
 } from "lucide-react";
+import moment from "moment";
 import { useEffect, useState } from "react";
 import { FormProvider, Resolver, useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { usePostLoanMutation } from "../api/loansApi";
 import {
   BankLoanForm,
-  PersonalLoanForm,
   bankLoanForm,
+  PersonalLoanForm,
   personalLoanForm,
 } from "../schema/loan.schema";
 import { LoanData } from "../types/loans.types";
-import {
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/shared/components/ui/form";
-import { Separator } from "@/shared/components/ui/separator";
-import { Input } from "@/shared/components/ui/input";
-import { AccountSelect } from "@/features/transactions/components/forms/section/AccountSelect";
-import { useGetAccountsQuery } from "@/shared/api/accountsApi";
+import { buildBank, buildPersonal } from "../utils/loans";
 import { InterestMethodSelector } from "./InterestMethodSelector";
-import moment from "moment";
-import { useDateFormat } from "@/shared/hooks/useDateFormat";
-import { cn } from "@/lib/utils";
-import DatePicker from "@/shared/components/dialog/DatePicker";
-import { DialogFooter } from "@/shared/components/ui/dialog";
 import { PaymentMethodSelector } from "./PaymentMethodSelector";
-import { formatCurrency } from "@/shared/utils/CustomFunctions";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/components/ui/select";
-import { frequencyList } from "@/shared/constants/dateConstants";
 
 type LoanForm = BankLoanForm | PersonalLoanForm;
+type LoanFieldName = keyof BankLoanForm | keyof PersonalLoanForm;
+type LoanKind = "Bank" | "Personal-Lend" | "Personal-Borrow";
 
 const TERM_PRESETS = [2, 3, 4, 6, 12];
+const ACCOUNT_CATEGORIES = ["CASH", "BANK"];
+
+const LOAN_KINDS: {
+  value: LoanKind;
+  pre_title: string;
+  pre_description: string;
+  title: string;
+  description: string | null;
+  icon: LucideIcon;
+  note: string;
+}[] = [
+  {
+    value: "Bank",
+    pre_title: "From a bank or lender",
+    pre_description:
+      "Personal, salary, SSS, Pag-IBIG, car, BNPL. Has a payment schedule",
+    title: "Loan from a bank or lender",
+    description: "Copy these from your loan papers or lender's app",
+    icon: Landmark,
+    note: "Fill in the amount, rate and months to see your payments.",
+  },
+  {
+    value: "Personal-Lend",
+    pre_title: "I lent money to someone",
+    pre_description: "A friend or family member owes you",
+    title: "Money you lent",
+    description: null,
+    icon: ArrowUpRight,
+    note: "Lending moves money out of your account but doesn't lower your net worth. It's on hold until they pay you back.",
+  },
+  {
+    value: "Personal-Borrow",
+    pre_title: "I borrowed money from someone",
+    pre_description: "You owe a friend or family member",
+    title: "Money you borrowed",
+    description: null,
+    icon: ArrowDownLeft,
+    note: "Borrowing adds money to your account, but it isn't income. Your net worth stays the same.",
+  },
+];
 
 interface LoanDialogProps extends commonDialogProps {
   onSaved?: (loan: LoanData) => void;
@@ -60,21 +109,28 @@ interface LoanDialogProps extends commonDialogProps {
 
 const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
   const isEdit = loan != null;
-  const [type, setType] = useState<string | null>();
-  const [openDate, setOpenDate] = useState<boolean>(false);
+  const [type, setType] = useState<LoanKind | null>(null);
+  // Which date field's picker is open; one at a time, since several date
+  // fields can be on screen together (e.g. "Date" and "Pay back by")
+  const [openDateField, setOpenDateField] = useState<LoanFieldName | null>(
+    null,
+  );
   const { dateFormat } = useDateFormat();
 
   const { data: rawAssetData } = useGetAccountsQuery();
+  const [postLoan, { isLoading: createLoading }] = usePostLoanMutation();
   const form = useForm<LoanForm>({
     resolver: zodResolver(
       type === "Bank" ? bankLoanForm.schema : personalLoanForm.schema,
     ) as Resolver<LoanForm>,
     mode: "onChange",
-    defaultValues: bankLoanForm.defaultValues as never,
+    defaultValues:
+      type === "Bank"
+        ? bankLoanForm.defaultValue
+        : personalLoanForm.defaultValues,
   });
 
   const assetData = rawAssetData?.data ?? [];
-  const accountCategories = ["CASH", "BANK"];
 
   const {
     handleSubmit,
@@ -84,6 +140,8 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
     setValue,
     formState: { isValid, isDirty },
   } = form;
+
+  console.log(watch());
 
   // Fresh defaults for the picked loan type
   useEffect(() => {
@@ -95,48 +153,17 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
     );
   }, [type, reset]);
 
-  const handleClose = () => {
-    setOpen(false);
-  };
-
   useEffect(() => {
-    if (!open) setType(null);
+    if (!open) {
+      setType(null);
+      setOpenDateField(null);
+    }
   }, [open]);
 
-  const types = [
-    {
-      value: "Bank",
-      pre_title: "From a bank or lender",
-      pre_description:
-        "Personal, salary, SSS, Pag-IBIG, car, BNPL. Has a payment schedule",
-      title: "Loan from a bank or lender",
-      description: "Copy these from your loan papers or lender's app",
-      icon: Landmark,
-      note: "Fill in the amount, rate and months to see your payments.",
-    },
-    {
-      value: "Personal-Lend",
-      pre_title: "I lent money to someone",
-      pre_description: "A friend or family member owes you",
-      title: "Money you lent",
-      description: null,
-      icon: ArrowUpRight,
-      note: "Lending moves money out of your account but doesn't lower your net worth. It's on hold until they pay you back.",
-    },
-    {
-      value: "Personal-Borrow",
-      pre_title: "I borrowed money from someone",
-      pre_description: "You owe a friend or family member",
-      title: "Money you borrowed",
-      description: null,
-      icon: ArrowDownLeft,
-      note: "Borrowing adds money to your account, but it isn't income. Your net worth stays the same.",
-    },
-  ];
-
-  const activeType = types.find((item) => item.value === type);
+  const activeType = LOAN_KINDS.find((item) => item.value === type);
   const isLend = type === "Personal-Lend";
   const method = watch("method");
+  const behaviour = watch("behaviour");
   const splitBy = watch("splitBy");
   const amount = Number(watch("amount")) || 0;
   const paymentTerm = Number(watch("paymentTerm")) || 0;
@@ -183,7 +210,16 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
       shouldValidate: true,
     });
 
-  const onSubmit = () => {};
+  const onSubmit = async (data: LoanForm) => {
+    // TODO: send to the API once the create/update endpoints exist
+    const payload = type === "Bank" ? buildBank(data) : buildPersonal(data);
+    try {
+      await postLoan(payload);
+      toast.success("Creation of loan successfully");
+    } catch (err) {
+      toast.error(handleCatchErrorMessage(err));
+    }
+  };
 
   // Shared by both forms: opens the date picker from an outline button
   // `allow` limits the picker: an upcoming payment can't be in the past, and
@@ -191,16 +227,19 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
   const renderDateField = (
     label: string,
     empty: string,
+    name: LoanFieldName,
     allow: "past" | "future",
+    required: boolean,
+    className?: string,
   ) => (
     <FormField
       control={control}
-      name="date"
+      name={name as keyof LoanForm}
       render={({ field }) => (
-        <FormItem className="flex flex-col">
+        <FormItem className={cn("flex flex-col", className)}>
           <FormLabel>
             {label}
-            <RequiredMark />
+            {required && <RequiredMark />}
           </FormLabel>
           <Button
             variant="outline"
@@ -209,18 +248,20 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
               "w-full justify-start text-left font-normal",
               !field.value && "text-muted-foreground",
             )}
-            onClick={() => setOpenDate(true)}
+            onClick={() => setOpenDateField(name)}
           >
             <CalendarIcon className="mr-2 h-4 w-4 opacity-50" />
-            {field.value ? moment(field.value).format(dateFormat) : empty}
+            {field.value
+              ? moment(field.value as Date).format(dateFormat)
+              : empty}
           </Button>
           <DatePicker
-            open={openDate}
-            setOpen={setOpenDate}
+            open={openDateField === name}
+            setOpen={(isOpen) => setOpenDateField(isOpen ? name : null)}
             disablePast={allow === "future"}
             disableFuture={allow === "past"}
             removeTime
-            field={field}
+            field={field as Field}
           />
           <FormMessage />
         </FormItem>
@@ -229,10 +270,11 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
   );
 
   const renderTextField = (
-    name: string,
+    name: LoanFieldName,
     label: string,
     placeholder?: string,
     numeric = false,
+    required = true,
   ) => (
     <FormField
       name={name as keyof LoanForm}
@@ -241,7 +283,7 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
         <FormItem>
           <FormLabel>
             {label}
-            <RequiredMark />
+            {required && <RequiredMark />}
           </FormLabel>
           <FormControl>
             <Input
@@ -250,6 +292,19 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
               placeholder={placeholder}
               inputMode={numeric ? "decimal" : undefined}
               autoComplete="off"
+              type="text"
+              onChange={(e) => {
+                if (!numeric) {
+                  field.onChange(e);
+                  return;
+                }
+                const next = e.target.value;
+                // digits, optional single decimal point, up to 2 decimal places
+                if (/^\d*\.?\d{0,2}$/.test(next)) {
+                  field.onChange(next);
+                }
+                // otherwise ignore the keystroke; the input stays at its previous value
+              }}
             />
           </FormControl>
           <FormMessage />
@@ -258,13 +313,32 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
     />
   );
 
+  useEffect(() => {
+    if (!method) return;
+    const opts = { shouldValidate: true };
+
+    // ONCE is the only method with a due date
+    if (method !== "ONCE") setValue("dueDate", null, opts);
+
+    if (method === "SPLIT") {
+      setValue("splitBy", "TERM", opts);
+      setValue("paymentTerm", 2, opts);
+      setValue("paymentAmount", null, opts);
+      setValue("every", 1, opts);
+      setValue("frequency", "month", opts);
+    } else {
+      setValue("splitBy", null, opts);
+      setValue("paymentTerm", null, opts);
+      setValue("paymentAmount", null, opts);
+      setValue("every", null, opts);
+      setValue("frequency", null, opts);
+    }
+  }, [method, setValue]);
+
   return (
     <CommonDialog
       open={open}
-      setOpen={(open) => {
-        if (!open) handleClose();
-        else setOpen(true);
-      }}
+      setOpen={setOpen}
       isDirty={!!type && isDirty}
       title={
         !type ? "New loan" : isEdit ? "Edit details" : (activeType?.title ?? "")
@@ -274,7 +348,7 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
           ? "What kind of loan is this?"
           : (activeType?.description ?? undefined)
       }
-      contentClassName={!type ? "sm:max-w-md" : "sm:max-w-lg"}
+      contentClassName={"sm:max-w-lg"}
       icon={activeType?.icon}
     >
       <FormProvider {...form}>
@@ -284,14 +358,14 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
         >
           {!type ? (
             <div role="list" className="flex flex-col gap-3">
-              {types.map((item) => (
+              {LOAN_KINDS.map((item) => (
                 <button
                   key={item.value}
                   type="button"
                   onClick={() => setType(item.value)}
                   className="group flex w-full items-center gap-3 rounded-xl border border-border bg-background p-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
                     <item.icon className="h-5 w-5 text-muted-foreground" />
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -325,6 +399,7 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
                     "Amount received",
                     "After fees",
                     true,
+                    false,
                   )}
                 </div>
                 <AccountSelect
@@ -332,7 +407,7 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
                   label="Received in"
                   assets={assetData}
                   control={control}
-                  categories={accountCategories}
+                  categories={ACCOUNT_CATEGORIES}
                 />
               </section>
 
@@ -341,20 +416,38 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
               <section className="flex flex-col gap-4">
                 <InterestMethodSelector control={control} />
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {renderTextField(
-                    "interest",
-                    "Interest per year (%)",
-                    "e.g. 8",
-                    true,
-                  )}
+                  {behaviour === "ADD_ON"
+                    ? renderTextField(
+                        "interest",
+                        `Interest per month (%)`,
+                        "e.g. 8",
+                        true,
+                      )
+                    : behaviour === "REDUCING_BALANCE"
+                      ? renderTextField(
+                          "interest",
+                          `Interest per year (%)`,
+                          "e.g. 8",
+                          true,
+                        )
+                      : behaviour === "FLAT_FEE"
+                        ? renderTextField("fee", `Total fee`, "e.g. 600", true)
+                        : null}
                   {renderTextField(
                     "duration",
                     "Number of months",
                     "e.g. 12",
                     true,
                   )}
+                  {renderDateField(
+                    "First payment due",
+                    "Pick a date",
+                    "firstPayment",
+                    "future",
+                    true,
+                    `${behaviour !== "NONE" ? "col-span-2" : "col-span-1"}`,
+                  )}
                 </div>
-                {renderDateField("First payment due", "Pick a date", "future")}
               </section>
             </>
           ) : (
@@ -372,18 +465,26 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
                 )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {renderTextField("amount", "Amount", "e.g. 5,000", true)}
-                  {renderDateField("Date", "Pick a date", "past")}
+                  {renderDateField("Date", "Pick a date", "date", "past", true)}
                 </div>
                 <AccountSelect
                   name="account"
                   label={isLend ? "Paid from" : "Received in"}
                   assets={assetData}
                   control={control}
-                  categories={accountCategories}
+                  categories={ACCOUNT_CATEGORIES}
                 />
               </section>
               <Separator />
               <PaymentMethodSelector control={control} />
+              {method === "ONCE" &&
+                renderDateField(
+                  "Pay back by",
+                  "Pick a date",
+                  "dueDate",
+                  "future",
+                  true,
+                )}
               {method === "SPLIT" && (
                 <section className="flex flex-col gap-2">
                   {splitBy === "AMOUNT" ? (
@@ -534,6 +635,13 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
                       )}
                     />
                   </div>
+                  {renderDateField(
+                    "First payment",
+                    "Pick a date",
+                    "firstPayment",
+                    "future",
+                    true,
+                  )}
                 </section>
               )}
             </>
@@ -573,7 +681,7 @@ const LoanDialog = ({ open, setOpen, loan }: LoanDialogProps) => {
               <Button
                 type="button"
                 onClick={handleSubmit(onSubmit)}
-                disabled={!isDirty || !isValid}
+                disabled={!isDirty || !isValid || createLoading}
               >
                 {isEdit ? "Save changes" : "Add loan"}
               </Button>

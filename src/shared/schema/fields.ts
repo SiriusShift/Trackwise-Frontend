@@ -8,7 +8,11 @@ export const isEmpty = (value: unknown) =>
   value === "" || value === null || value === undefined;
 
 const toNumber = (value: unknown) =>
-  isEmpty(value) ? undefined : typeof value === "string" ? Number(value) : value;
+  isEmpty(value)
+    ? undefined
+    : typeof value === "string"
+      ? Number(value)
+      : value;
 
 // Accepts Date, moment objects, timestamps and date strings
 const toDate = (value: unknown) =>
@@ -17,7 +21,9 @@ const toDate = (value: unknown) =>
     : new Date(value as string | number);
 
 export const requiredString = (message: string) =>
-  z.string({ required_error: message, invalid_type_error: message }).min(1, message);
+  z
+    .string({ required_error: message, invalid_type_error: message })
+    .min(1, message);
 
 // Stringifies numbers (e.g. a recurring interval) so they don't fail validation
 export const optionalString = z.preprocess(
@@ -28,11 +34,18 @@ export const optionalString = z.preprocess(
 export const requiredNumber = (message: string) =>
   z.number({ required_error: message, invalid_type_error: message });
 
+export const optionalNumber = z.preprocess(
+  (value) => value,
+  z.number().nullish(),
+);
+
 export const numberField = <T extends z.ZodTypeAny>(schema: T) =>
   z.preprocess(toNumber, schema);
 
 export const amountField = numberField(
-  requiredNumber("Amount is required").positive("Amount must be greater than 0"),
+  requiredNumber("Amount is required").positive(
+    "Amount must be greater than 0",
+  ),
 );
 
 export const requiredDate = (message: string) =>

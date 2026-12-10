@@ -5,7 +5,7 @@ import {
   FormItem,
   FormMessage,
 } from "@/shared/components/ui/form";
-type Method = "ANYTIME" | "ONCE" | "SPLIT";
+export type Method = "ANYTIME" | "ONCE" | "SPLIT";
 
 const OPTIONS = [
   {
@@ -47,7 +47,7 @@ export const PaymentMethodSelector = ({ control }: { control: any }) => (
                     className={cn(
                       "flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-3 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       selected
-                        ? "border-primary bg-primary/5 ring-2 ring-primary/20"
+                        ? "border-primary bg-primary/20 ring-2 ring-primary/20"
                         : "border-border bg-background hover:border-primary/40 hover:bg-muted/40",
                     )}
                   >

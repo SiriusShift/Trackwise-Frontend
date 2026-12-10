@@ -91,7 +91,12 @@ const LoanList = ({
     sortOptions={sortOptions}
     sortLabel="Sort loans"
     renderItem={(loan, { isSelected, onSelect }) => (
-      <LoanCard data={loan} isSelected={isSelected} onSelect={onSelect} />
+      <LoanCard
+        data={loan}
+        isSelected={isSelected}
+        onSelect={onSelect}
+        tab={tab}
+      />
     )}
     renderSkeleton={() => <GoalCardSkeleton />}
     renderEmpty={(empty) => (

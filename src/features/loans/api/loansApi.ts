@@ -13,7 +13,14 @@ export const loansApi = api
         }),
         providesTags: ["Loans"],
       }),
+      postLoan: builder.mutation({
+        query: (body) => ({
+          url: "/loans",
+          method: "POST",
+          body,
+        }),
+      }),
     }),
   });
 
-export const { useGetLoansQuery } = loansApi;
+export const { useGetLoansQuery, usePostLoanMutation } = loansApi;
